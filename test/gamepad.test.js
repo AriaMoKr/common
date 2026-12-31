@@ -116,7 +116,41 @@ describe('readPad (the Hallway\'s)', () => {
   });
 });
 
-describe('the first pad', () => {
+describe('the pad to read (firstPad)', () => {
+  it('is the one being used, of pads alike: a stick past its dead zone, or any button held', () => {
+    for (const mapping of ['', 'standard']) {
+      const still = () => pad([0, 0, 0, 0], [], { mapping });
+      const uses = [pad([0, -1, 0, 0], [], { mapping }), pad([0, 0, 0.3, 0], [], { mapping }), pad([0, 0, 0, 0], [BUTTON.a], { mapping }), pad([0, 0, 0, 0], [15], { mapping })];
+      const half = still();
+      half.buttons[7] = { pressed: false, value: 0.6 };
+      for (const real of [...uses, half]) {
+        assert.equal(firstPad([still(), real]), real, 'listed second');
+        assert.equal(firstPad([real, still()]), real, 'listed first');
+        assert.equal(firstPad([null, still(), null, real]), real);
+      }
+      const first = still();
+      assert.equal(firstPad([first, still()]), first, 'the first while none is');
+      const drifting = pad([0.1, -0.12, 0, DEADZONE * 0.9], [], { mapping });
+      assert.equal(firstPad([first, drifting]), first, 'resting a little off centre is not using it');
+      assert.equal(firstPad([uses[0], uses[2]]), uses[0], 'the first of two');
+      const gone = pad([0, -1, 0, 0], [BUTTON.a], { mapping, connected: false });
+      assert.equal(firstPad([gone, first]), first);
+    }
+  });
+
+  it('is one with the standard mapping all the same, though another moves: a throttle rests anywhere', () => {
+    const throttle = pad([-1, 0.4, 1, 0], [3], { mapping: '' }), std = pad([0, 0, 0, 0]);
+    assert.equal(firstPad([throttle, std]), std);
+    assert.equal(firstPad([std, throttle]), std);
+  });
+
+  it('copes with a pad that has few axes or buttons, or none', () => {
+    const bare = { connected: true, mapping: '' }, one = { connected: true, mapping: '', axes: [0.9], buttons: [null] };
+    assert.equal(firstPad([bare]), bare);
+    assert.equal(firstPad([bare, one]), one);
+    assert.equal(firstPad([one, bare]), one);
+  });
+
   it('is the first connected one, one with the standard mapping first', () => {
     const odd = pad([], [], { mapping: '' }), std = pad([]), gone = pad([], [], { connected: false });
     assert.equal(firstPad([null, gone, odd, std]), std);

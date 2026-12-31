@@ -92,19 +92,36 @@ export function readPad(pad, out = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, run
 }
 
 /**
- * The first connected gamepad, preferring one with the standard mapping.
- * @template {{ connected: boolean, mapping: string } | null | undefined} P
+ * Whether a gamepad is being used: a stick past its dead zone, or a button held.
+ * @param {Partial<Pad>} pad
+ */
+function used(pad) {
+  const { axes, buttons } = pad;
+  if (axes && (scale(axes[0] ?? 0, axes[1] ?? 0, DEADZONE) || scale(axes[2] ?? 0, axes[3] ?? 0, DEADZONE))) return true;
+  for (let i = 0; buttons && i < buttons.length; i++) if (held(/** @type {Pad} */ (pad), i)) return true;
+  return false;
+}
+
+/**
+ * The gamepad to read: the first connected one being used, else the first connected. One with the
+ * standard mapping always comes before one without, whose sticks and buttons may be anywhere. A
+ * device can list a second pad that nobody holds: the RG353V handheld's touchscreen is one, and
+ * either may come first.
+ * @template {({ connected: boolean, mapping: string } & Partial<Pad>) | null | undefined} P
  * @param {ArrayLike<P> | null | undefined} pads navigator.getGamepads()
  * @returns {NonNullable<P> | null}
  */
 export function firstPad(pads) {
   /** @type {NonNullable<P> | null} */
-  let any = null;
+  let best = null;
+  let rank = 0;
   for (let i = 0; pads && i < pads.length; i++) {
     const p = pads[i];
     if (!p?.connected) continue;
-    if (p.mapping === 'standard') return /** @type {NonNullable<P>} */ (p);
-    any ??= /** @type {NonNullable<P>} */ (p);
+    const r = (p.mapping === 'standard' ? 3 : 1) + (used(p) ? 1 : 0);
+    if (r <= rank) continue;
+    best = /** @type {NonNullable<P>} */ (p);
+    rank = r;
   }
-  return any;
+  return best;
 }

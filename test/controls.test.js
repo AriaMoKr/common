@@ -729,6 +729,35 @@ describe('a gamepad', () => {
     assert.equal(log.filter((x) => x === 'back').length, 2, 'B, then Back');
   });
 
+  it('is whichever is used, listed first or second', () => {
+    for (const order of [0, 1]) {
+      const { c, win, pads, rig, log } = setup();
+      c.setPose(0, -3, 0);
+      const real = Object.assign(gamepad(), { mapping: '' }), other = Object.assign(gamepad(), { mapping: '' });
+      pads.push(...(order ? [other, real] : [real, other]));
+      win.emit('gamepadconnected');
+      win.emit('gamepadconnected');
+      run(c, 0.1);
+      assert.equal(c.padActive, false);
+      real.axes[1] = -1;
+      run(c, 0.5);
+      near(rig.position.z, -3 - 1.9 * 0.5, 1e-9);
+      real.axes[1] = 0;
+      run(c, 0.1);
+      near(rig.position.z, -3 - 1.9 * 0.5, 1e-9);
+      c.setPose(0, -3, 0);
+      real.buttons[0].pressed = true;
+      run(c, 0.1);
+      real.buttons[0].pressed = false;
+      run(c, 0.1);
+      assert.deepEqual(c.used, [['button', 'screen']], 'once a press');
+      real.buttons[1].pressed = true;
+      run(c, 0.1);
+      assert.equal(log.filter((x) => x === 'back').length, 1);
+      assert.equal(c.padActive, true);
+    }
+  });
+
   it('gives its buttons to the site first, which may take B', () => {
     const { c, win, pads, log } = setup();
     const pad = gamepad();

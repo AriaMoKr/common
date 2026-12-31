@@ -28,15 +28,18 @@ export function held(pad: Pad, i: number): boolean;
  */
 export function readPad(pad: Pad, out?: PadState): PadState;
 /**
- * The first connected gamepad, preferring one with the standard mapping.
- * @template {{ connected: boolean, mapping: string } | null | undefined} P
+ * The gamepad to read: the first connected one being used, else the first connected. One with the
+ * standard mapping always comes before one without, whose sticks and buttons may be anywhere. A
+ * device can list a second pad that nobody holds: the RG353V handheld's touchscreen is one, and
+ * either may come first.
+ * @template {({ connected: boolean, mapping: string } & Partial<Pad>) | null | undefined} P
  * @param {ArrayLike<P> | null | undefined} pads navigator.getGamepads()
  * @returns {NonNullable<P> | null}
  */
-export function firstPad<P extends {
+export function firstPad<P extends ({
     connected: boolean;
     mapping: string;
-} | null | undefined>(pads: ArrayLike<P> | null | undefined): NonNullable<P> | null;
+} & Partial<Pad>) | null | undefined>(pads: ArrayLike<P> | null | undefined): NonNullable<P> | null;
 /** Buttons readPad reads, by index in the W3C standard mapping (https://w3c.github.io/gamepad/#remapping). */
 export const BUTTON: Readonly<{
     a: 0;

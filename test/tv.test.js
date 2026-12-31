@@ -331,6 +331,18 @@ function press(key, init = {}) {
   return ev;
 }
 
+/**
+ * A remote's key held, as Android's WebView sends it: a keydown at `from` (ms), again after 400 ms and
+ * then every 50, none marked a repeat; its keyup at the end, unless it goes elsewhere. The keydowns.
+ */
+function hold(key, { from = 0, repeats = 12, keyup = true } = {}) {
+  const real = { isTrusted: true, code: '', bubbles: true, cancelable: true };
+  const downs = [];
+  for (let i = 0; i <= repeats; i++) downs.push(press(key, { ...real, timeStamp: from + (i && 350 + 50 * i) }));
+  if (keyup) dispatch(dom.activeElement, new Ev('keyup', { ...real, key, timeStamp: from + 400 + 50 * repeats }));
+  return downs;
+}
+
 const settle = () => new Promise((r) => setImmediate(r));
 
 const globals = ['document', 'addEventListener', 'Event', 'KeyboardEvent', 'history', 'navigation', 'hallwayTV'];
@@ -434,6 +446,53 @@ describe('Remote, over a stand-in DOM', () => {
       assert.equal(press('Enter', { ctrlKey: true }).defaultPrevented, false, 'a modifier: not the remote');
       assert.equal(p.used.length, 2);
     });
+
+    it("takes OK held for one press, though a WebView doesn't say which keydowns are repeats", () => {
+      const p = page();
+      const site = [];
+      addEventListener('keydown', (ev) => site.push(ev.repeat));
+      assert.ok(hold('Enter').every((ev) => ev.defaultPrevented));
+      assert.equal(p.used.length, 1);
+      assert.deepEqual(site, [false, ...Array(12).fill(true)], "the site's listeners see the mark");
+      hold('Enter', { from: 1100, repeats: 0 });
+      hold('Enter', { from: 1250, repeats: 0 });
+      assert.equal(p.used.length, 3, 'pressed again, however soon');
+    });
+
+    it('marks the repeats of the other keys too, for the site, which has them as before', () => {
+      const p = page();
+      const site = [];
+      addEventListener('keydown', (ev) => site.push([keyOf(ev), ev.repeat, ev.defaultPrevented]));
+      hold('ArrowUp', { repeats: 1 });
+      hold('MediaPlayPause', { from: 1000, repeats: 1 });
+      assert.deepEqual(site, [['ArrowUp', false, false], ['ArrowUp', true, false], ['MediaPlayPause', false, false], ['MediaPlayPause', true, false]]);
+      // Two held at once, each by its own keyup.
+      const real = { isTrusted: true, timeStamp: 2000 };
+      assert.equal(press('ArrowUp', real).repeat, false);
+      assert.equal(press('ArrowLeft', real).repeat, false);
+      dispatch(dom.activeElement, new Ev('keyup', { ...real, key: 'ArrowLeft', bubbles: true }));
+      assert.equal(press('ArrowUp', { ...real, timeStamp: 2400 }).repeat, true);
+      assert.equal(press('ArrowLeft', { ...real, timeStamp: 2400 }).repeat, false);
+      assert.deepEqual(p.used, []);
+    });
+
+    it('takes a press for a new one when the keyup before it went elsewhere', () => {
+      const p = page();
+      hold('Enter', { repeats: 2, keyup: false }); // the last at 450 ms
+      hold('Enter', { from: 2049, repeats: 0, keyup: false });
+      assert.equal(p.used.length, 1, 'still held: Android may wait 1.5 s before the first repeat');
+      hold('Enter', { from: 3649, repeats: 0, keyup: false });
+      assert.equal(p.used.length, 2, '1.6 s on');
+      dispatch(win, new Ev('blur'));
+      hold('Enter', { from: 3700, repeats: 0 });
+      assert.equal(p.used.length, 3, 'the window lost the focus meanwhile');
+    });
+
+    it("leaves a script's own keys as they are: they have no keyup", () => {
+      const p = page();
+      for (let i = 0; i < 3; i++) assert.equal(press('Enter', { timeStamp: 10 * i }).repeat, false);
+      assert.equal(p.used.length, 3);
+    });
   });
 
   describe('Menu and the card', () => {
@@ -526,6 +585,42 @@ describe('Remote, over a stand-in DOM', () => {
       press('Enter');
       assert.equal(p.e.seated.checked, false);
       assert.deepEqual(p.used, [], 'OK in the card is not the view');
+    });
+
+    it('OK held is one press in the card too', () => {
+      const p = page();
+      p.remote.menu();
+      while (at() !== 'together') press('ArrowDown');
+      const clicks = hold('Enter').map((ev) => !ev.defaultPrevented);
+      assert.deepEqual(clicks, [true, ...Array(12).fill(false)], 'a button pressed once, by the browser');
+      while (at() !== 'seated') press('ArrowDown');
+      hold('Enter', { from: 1100 });
+      assert.equal(p.e.seated.checked, true, 'ticked, and not unticked');
+      while (at() !== 'theme') press('ArrowDown');
+      hold('Enter', { from: 2200 });
+      assert.equal(p.e.theme.picked, 1);
+      while (at() !== 'search') press('ArrowDown');
+      assert.ok(hold('Enter', { from: 3300 }).every((ev) => ev.defaultPrevented), "the box's keyboard up, and not the form's Enter as well");
+      assert.equal(p.e.search.getAttribute('inputmode'), null);
+      assert.equal(press('Enter', { isTrusted: true, timeStamp: 4400 }).defaultPrevented, false, "the next OK is the box's own");
+      assert.deepEqual(p.walked, ['Enter', 'Enter'], 'no repeat reached the site');
+      assert.deepEqual(p.used, []);
+      // The arrows, held, go on from stop to stop.
+      dispatch(win, new Ev('blur'));
+      hold('ArrowUp', { from: 5000 });
+      assert.equal(at(), 'doors');
+    });
+
+    it('OK held is one press as it moves the focus into the card, or out of it', () => {
+      const p = page();
+      p.remote.use = () => p.used.push(p.remote.toCard());
+      hold('Enter', { repeats: 3 });
+      assert.equal(at(), 'doors');
+      assert.equal(p.used.length, 1);
+      p.e.doors.addEventListener('keydown', (ev) => ev.key === 'Enter' && p.remote.walk());
+      hold('Enter', { from: 1000, repeats: 3 });
+      assert.equal(dom.activeElement, p.view, 'walking, and not back in the card');
+      assert.equal(p.used.length, 1);
     });
 
     it('Escape walks again', () => {
@@ -943,9 +1038,17 @@ describe('a real Chrome', { skip: process.env.CHROME_TEST ? false : 'set CHROME_
           await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: '', windowsVirtualKeyCode: 13, text: '\r' });
           await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: '', windowsVirtualKeyCode: 13 });
         };
+        // OK held for a second as Android's WebView sends it, no repeat said to be one.
+        const hold = async () => {
+          for (let i = 0; i < 13; i++) {
+            await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: '', windowsVirtualKeyCode: 13, text: '\r' });
+            await sleep(i ? 20 : 100);
+          }
+          await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: '', windowsVirtualKeyCode: 13 });
+        };
         const at = () => js('document.activeElement.id || document.activeElement.tagName');
         const mode = (id) => js(`document.getElementById('${id}').getAttribute('inputmode')`);
-        await test({ js, key, ok, at, mode });
+        await test({ js, key, ok, hold, at, mode });
       } finally {
         page.close();
       }
@@ -1058,6 +1161,67 @@ describe('a real Chrome', { skip: process.env.CHROME_TEST ? false : 'set CHROME_
         assert.equal(await at(), 'search');
         assert.equal(await js('window.hallwayTV.back()'), true);
         assert.equal(await at(), 'view');
+      },
+    );
+  });
+
+  it('takes OK held for one press: on the view, a button, a link, a tick and a text box', async () => {
+    await withPage(
+      `<canvas id="view" width="320" height="180"></canvas>
+<div id="card">
+  <button id="play">Play</button>
+  <a href="#doors" id="doors">Doors</a>
+  <label><input type="checkbox" id="seated">Seated</label>
+  <form id="join"><input id="room" inputmode="text" autocomplete="off"></form>
+</div>
+<script type="module">
+  import { Remote } from './tv.js';
+  const log = (window.log = []);
+  window.used = 0;
+  const on = (id, type, fn) => document.getElementById(id).addEventListener(type, fn);
+  on('play', 'click', () => log.push('click'));
+  on('doors', 'click', () => log.push('link'));
+  on('seated', 'change', (e) => log.push('ticked ' + e.target.checked));
+  on('join', 'submit', (e) => (e.preventDefault(), log.push('submit')));
+  addEventListener('keyup', (e) => log.push('up ' + e.key));
+  const remote = new Remote({ root: document.getElementById('card'), view: document.getElementById('view'), use: () => window.used++ });
+  addEventListener('keydown', (e) => (window.marks ??= []).push(e.repeat));
+  remote.answerApp(true);
+  window.ready = true;
+</script>`,
+      async ({ js, key, ok, hold, at, mode }) => {
+        const said = () => js('window.log.splice(0)');
+        await hold();
+        assert.equal(await js('window.used'), 1);
+        assert.deepEqual(await js('window.marks'), [false, ...Array(12).fill(true)], "the mark, as the site's listener has it");
+        await ok();
+        await ok();
+        assert.equal(await js('window.used'), 3, 'pressed again, however soon');
+        assert.deepEqual(await said(), ['up Enter', 'up Enter', 'up Enter'], 'each keyup goes on to the site');
+
+        assert.equal(await js('window.hallwayTV.menu()'), true);
+        assert.equal(await at(), 'play');
+        await hold();
+        assert.deepEqual(await said(), ['click', 'up Enter']);
+        await ok();
+        await ok();
+        assert.deepEqual(await said(), ['click', 'up Enter', 'click', 'up Enter']);
+        await key('ArrowDown', 'ArrowDown');
+        await said();
+        await hold();
+        assert.deepEqual(await said(), ['link', 'up Enter']);
+        await key('ArrowDown', 'ArrowDown');
+        await said();
+        await hold();
+        assert.deepEqual(await said(), ['ticked true', 'up Enter']);
+        await key('ArrowDown', 'ArrowDown');
+        assert.equal(await at(), 'room');
+        await said();
+        await hold();
+        assert.deepEqual([await said(), await mode('room')], [['up Enter'], 'text'], 'its keyboard up, and no submit');
+        await hold();
+        assert.deepEqual(await said(), ['submit', 'up Enter']);
+        assert.equal(await js('window.used'), 3);
       },
     );
   });

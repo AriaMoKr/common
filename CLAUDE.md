@@ -28,7 +28,7 @@ agent, `window.hallwayTV`, Back and the page's history, and the checklist for a 
 what a site's `Controls` gives the walking controls, the panels' elements, what a site's
 `TextView` gives the text view, how each site loads the package, the tools (with why Chrome's profile gets its Local State) and the workflow's caller.
 
-The sites install it from GitHub at a tag (`github:AriaMoKr/common#v0.8.4`) and load it in three
+The sites install it from GitHub at a tag (`github:AriaMoKr/common#v0.8.5`) and load it in three
 ways: a vendor copy and an import map (hallway, outside and the template's rooms:
 `tools/vendor.mjs`), `server/vendor.js` (vrlbry, music), and Vite (breadboard, TypeScript). Every
 site takes the modules of 0.1.0 to 0.4.0 from here (vrlbry and music keep their own gamepad reader,
@@ -79,7 +79,11 @@ CHROME_TEST=1 npm test   # and start a real Chrome through launchChrome (read th
   window. `PortalMaterial` in the `.d.ts` is a `ShaderMaterial` with its uniforms.
 - `src/fade.js`: the Hallway's `Fade` (`to`, `set`, `update`; `mesh`, `material`).
 - `src/gamepad.js`: the Hallway's `readPad(pad, out)`, `BUTTON` and `firstPad`, on vrlbry's
-  pieces: `DEADZONE`, `stick(x, y, deadzone, out)`, `held(pad, i)`, `BUTTONS`.
+  pieces: `DEADZONE`, `stick(x, y, deadzone, out)`, `held(pad, i)`, `BUTTONS`. Since 0.8.5
+  `firstPad` is the pad being used (a stick past its dead zone, a button `held`), else the first: the
+  RG353V handheld lists its touchscreen as a second one, neither with the standard mapping. A
+  standard one still always comes first, moving or not, as another device's axes (a throttle's) may
+  rest anywhere. It keeps no state, so it can't tell such a rest from use.
 - `src/sky.js`: outside's sky. `SUN_DIR` (from its `bake.js`), `skyColor(el, toSun)`, `SKY_UV`
   (GLSL: u 0.5 down -z, v 0.5 at the horizon), `skyTexture({ canvas })` (the 2048 × 1024
   panorama, its own `canvas` and seeded `rng`; `canvas` is a factory, a stand-in in Node),
@@ -114,7 +118,12 @@ CHROME_TEST=1 npm test   # and start a real Chrome through launchChrome (read th
   stop (itself, the first inside it, or its choice's), else the first stop that isn't a text box.
   Since 0.6.2: `forget()` drops the control last left (`_last`), so Menu goes to `first()` next,
   for a site whose visitor's doing has changed (outside's book opened); in the card it changes
-  nothing, since leaving remembers the control left then.
+  nothing, since leaving remembers the control left then. Since 0.8.5: `_markRepeat` defines
+  `repeat` on a held key's repeats, for `_key` and every later listener, as Chromium on Android never
+  sets it (`ImeAdapterImpl.java` passes no repeat count on). It goes by the key's `keyup` (`_down`),
+  the window's `blur`, or `HELD_MS` (1.6 s) since the last keydown, so a `keyup` that went elsewhere
+  costs no press. Events a script sends (not `isTrusted`) are left alone: tests and checks press keys
+  without a `keyup`. A repeated Enter does nothing in the card.
 - `src/controls.js`: the template's `public/js/controls.js` (RoomTemplateEmpty `f3e1c91`) call for
   call, with what is general in outside's (`93b6eda`). `KEYS` (frozen, read through `keyOf`) and
   `Controls<H extends Hit>({ renderer, camera, rig, scene, dom, eye = 1.6, hit, window,
@@ -209,20 +218,20 @@ CHROME_TEST=1 npm test   # and start a real Chrome through launchChrome (read th
 - `test/`: `door.test.js` and `link.test.js` (the cases of the sites' copies, the Hallway's real
   link, round trips from `doorLink` to the reading side), `nav.test.js`, `portal.test.js` and
   `fade.test.js` (built in Node with three, no WebGL), `gamepad.test.js` (hallway's and vrlbry's
-  cases, vrlbry's reader rebuilt on `stick`, `held` and `BUTTONS`), `sky.test.js` (outside's
+  cases, the pad being used of several, vrlbry's reader rebuilt on `stick`, `held` and `BUTTONS`), `sky.test.js` (outside's
   `SUN_DIR` and `skyColor` values, `SKY_UV` in JS against where the painter paints, and the
   painting's fingerprint, outside's, on `canvas.js`, a stand-in canvas that records every call; not
   a test file itself), `access.test.js` (the settings as `nav.js`'s are tested, reduced motion
   against a stand-in media query, the vignette's strength with speed and turning, off when disabled
   or outside VR, and `eyeLift`), `back-history.test.js` (vrlbry's cases over a stand-in history,
   its fields neutral, and the prefix), `tv.test.js` (the hallway's cases, `tvMode`, `keyOf`,
-  `keepsKey`, and the `Remote` over a stand-in DOM in the file, text boxes held, `first()` and `forget()` among them: an event's path from the window's
+  `keepsKey`, and the `Remote` over a stand-in DOM in the file, text boxes held, `first()`, `forget()` and a key held as a WebView sends it (`hold`) among them: an event's path from the window's
   capture down and back up, focus and focusout, the few selectors it asks for; a real Chrome on a
   served page with `CHROME_TEST=1`, its keys through `Input.dispatchKeyEvent`), `controls.test.js`
   (the walking controls over stand-ins: a renderer whose `xr` gives two controllers and session
   events, pointer events on a view, the window's keys, a gamepad, and a box of a room with a
   doorway and a button, as a subclass counting each site method: the keys and those left to the
-  page, a drag and a tap, the pad taking over and handing back, walks to a point, through the
+  page, a drag and a tap, the pad taking over and handing back, whichever of two is used, walks to a point, through the
   doorway, along a route, facing from the first step, with less motion and into a wall, the
   sticks, entering and leaving VR,
   `setEyeLift`), `panel.test.js` (on `canvas.js`: each kind of element drawn, a pointer over a

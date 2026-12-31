@@ -13,6 +13,8 @@
 // Menu do (window.hallwayTV, answerApp): true when the page used the key, else the app goes back a
 // page, or leaves (README, "The TV app"). With TalkBack on, the arrows are TalkBack's and never
 // reach the page, but the channel and media keys do: keyOf reads four of them as the arrows.
+// A key held is one press: Android's WebView sends its repeats without saying so, and the remote
+// marks them (KeyboardEvent.repeat) before anyone else gets them.
 // The hallway's public/js/tv.js (26f6d40), without its Join form (roomFromInput stays in the
 // hallway: it needs layersharedsession), with the step back of a site's own and the rest the other
 // sites need.
@@ -133,6 +135,13 @@ export function nextStop(n, at, dir) {
   return Math.min(n - 1, Math.max(0, at + dir));
 }
 
+/**
+ * How long after a key's last keydown the next one, with no keyup between, is still the same press.
+ * Android repeats a held key first after a long press's time (0.4 s, up to 1.5 s in its settings),
+ * then every 50 ms. Any later and the keyup went elsewhere (a dialog, another app): a new press.
+ */
+const HELD_MS = 1600;
+
 const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
 /** @param {Element} e */
@@ -190,9 +199,20 @@ export class Remote {
      * @type {{ el: HTMLElement, mode: string | null } | null}
      */
     this._held = null;
+    /**
+     * The keys down now, each with the time of its last keydown.
+     * @private
+     * @type {Map<string, number>}
+     */
+    this._down = new Map();
     view.tabIndex = 0;
     // Before the site's own listeners, which walk with the arrows: in the card they move the focus.
-    addEventListener('keydown', (e) => this._key(e), true);
+    addEventListener('keydown', (e) => {
+      this._markRepeat(e);
+      this._key(e);
+    }, true);
+    addEventListener('keyup', (e) => this._down.delete(e.code || e.key), true);
+    addEventListener('blur', () => this._down.clear());
     // A key the control kept, on its way up from it: not to the site's walking either.
     root.addEventListener('keydown', (e) => {
       if (e === this._kept) e.stopPropagation();
@@ -338,6 +358,20 @@ export class Remote {
   }
 
   /**
+   * Marks a held key's repeats (KeyboardEvent.repeat) where the browser doesn't: Android's WebView
+   * sends each as it sends a first press. The site's listeners, which come after this, see the mark
+   * too. A key a script sends has no keyup to go by, and is left as it is.
+   * @private
+   * @param {KeyboardEvent} e
+   */
+  _markRepeat(e) {
+    if (!e.isTrusted) return;
+    const key = e.code || e.key, last = this._down.get(key);
+    this._down.set(key, e.timeStamp);
+    if (!e.repeat && last !== undefined && e.timeStamp - last < HELD_MS) Object.defineProperty(e, 'repeat', { value: true });
+  }
+
+  /**
    * @private
    * @param {KeyboardEvent} e
    */
@@ -358,6 +392,11 @@ export class Remote {
       e.preventDefault();
       e.stopPropagation();
     };
+    if (key === 'Enter' && e.repeat) {
+      // OK held is one press here too: a browser presses a button again at each repeat.
+      done();
+      return;
+    }
     if (keepsKey(a, key)) {
       if (key === e.key) {
         this._kept = e; // the control's own: on to it, and no further (the root's listener)

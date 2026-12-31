@@ -99,6 +99,12 @@ export class Remote {
      * @type {{ el: HTMLElement, mode: string | null } | null}
      */
     private _held;
+    /**
+     * The keys down now, each with the time of its last keydown.
+     * @private
+     * @type {Map<string, number>}
+     */
+    private _down;
     /** Whether the focus is in the card, not on the view or nowhere. */
     get inCard(): boolean;
     /**
@@ -158,6 +164,14 @@ export class Remote {
      * @private
      */
     private _release;
+    /**
+     * Marks a held key's repeats (KeyboardEvent.repeat) where the browser doesn't: Android's WebView
+     * sends each as it sends a first press. The site's listeners, which come after this, see the mark
+     * too. A key a script sends has no keyup to go by, and is left as it is.
+     * @private
+     * @param {KeyboardEvent} e
+     */
+    private _markRepeat;
     /**
      * @private
      * @param {KeyboardEvent} e

@@ -421,7 +421,7 @@ export class Controls {
   }
 
   /**
-   * The first connected gamepad: walking and looking like a first-person game, A to use, B the
+   * The gamepad being used (firstPad): walking and looking like a first-person game, A to use, B the
    * site's; its own buttons first (takePad).
    * @protected
    * @param {number} dt

@@ -262,6 +262,14 @@ keyboard or the remote, is. A box the site focuses itself, such as a search open
 own, is left as it is. In a browser at `?tv=emulate` the attribute shows this. On the TV, the
 keyboard itself does.
 
+**A held key.** Android repeats a held key, first after a long press's time and then 20 times a
+second. Its WebView passes each repeat to the page as if the key had been pressed again:
+`KeyboardEvent.repeat` stays false, as Chromium leaves Android's repeat count out. The `Remote`
+marks the repeats, so OK held is one press, on the view and in the card, and a site's own listener
+can go by `e.repeat` as in any other browser. It tells them by the key's `keyup`. When that went
+elsewhere (a dialog, another app), the next keydown is a new press once the window has lost the
+focus, or 1.6 s after the last. Keys a script sends are left as they are.
+
 **Back and the page's history.** The app's back a page is the WebView's, through the page's
 history. So an entry the page pushed is a page to go back through first: BackHistory's book, and
 each link followed in it, are put away and gone back through by the app's own Back, through
@@ -320,7 +328,8 @@ What a site does to work with the remote, from what the hallway does:
    stays down while the remote steps onto a box and past it, and comes up on OK.
 6. **`window.hallwayTV`** through the module (`remote.answerApp()`), with `step` for the site's
    own Back.
-7. **Keys** read through `keyOf(e)`.
+7. **Keys** read through `keyOf(e)`. What acts once a press goes by `e.repeat`, which the
+   `Remote` marks on the TV too.
 8. **Whatever needs a letter key, the mouse or the wheel** (a 3D panel, a shortcut such as T) is
    also a control in the card.
 9. **In a shared session**, the invite link shows as text to type elsewhere, with no Copy.
@@ -480,7 +489,7 @@ if (pad) readPad(pad, state);                   // allocates nothing
 | Export | |
 |---|---|
 | `readPad(pad, out?)` | What the pad asks for now, written into `out`: `{ moveX, moveY, lookX, lookY, run, use, back }`. The left stick walks and, clicked in, hurries (`run`); the right one looks; A uses; B or Back goes back. Sticks are -1 to 1, y down as gamepads give it. |
-| `firstPad(pads)` | The first connected pad of `navigator.getGamepads()`, preferring one with the standard mapping, or null. |
+| `firstPad(pads)` | The pad to read, of `navigator.getGamepads()`: the first connected one being used (a stick past its dead zone, or a button held), else the first connected, or null. One with the standard mapping always comes before one without. A device can list a second pad that nobody holds, and either may come first: the RG353V handheld's touchscreen is one. |
 | `stick(x, y, deadzone = DEADZONE, out?)` | A stick with a radial dead zone, rescaled to start smoothly at its edge and reach 1 at full tilt, diagonally too: `{ x, y }`, written into `out` when given. |
 | `held(pad, i)` | Whether button `i` is held: pressed, or an analogue one more than half way. |
 | `DEADZONE` | 0.18. |
@@ -679,7 +688,7 @@ are the site's. In the card, the remote moves the focus from control to control.
 |---|---|---|
 | ↑ ↓ | the site's (walk) | from control to control; a radio group is one stop, at its checked option; a text box's keyboard kept down |
 | ← → | the site's (turn) | through a choice (a radio group, a select), each option chosen as it is reached; elsewhere nothing |
-| OK (Enter) | `use()` | ticks a checkbox or a radio, opens a select's list, brings up a text box's keyboard; a link or a button as its own |
+| OK (Enter), held or not | `use()`, once a press | once a press: ticks a checkbox or a radio, opens a select's list, brings up a text box's keyboard; a link or a button as its own |
 | Menu (`menu()`) | into the card: to the control last left there (unless `forget()` since), else `first()`'s, else the first stop that isn't a text box | walking again |
 | Back (`back()`) | `step()`: true when it took one, else the app's | walking again |
 | Escape | the site's | walking again |
@@ -735,7 +744,7 @@ controls.onPadBack = () => remote?.padBack();
 | `keyOf(e)` | `e.code \|\| e.key`, with the spare keys as the arrows: `ChannelUp` and `ChannelDown` as `ArrowUp` and `ArrowDown`, `MediaRewind` and `MediaFastForward` as `ArrowLeft` and `ArrowRight` (`SPARE_KEYS`). Play and pause, stop, next and the rest are as they are. |
 | `keepsKey(el, key)` | Whether the focused control keeps the key, as above. |
 | `focusStops(items)`, `nextStop(n, at, dir)` | The card's stops, a radio group one, and the next stop, staying at the ends. |
-| `new Remote({ root, view, use, step?, first? })` | Takes the keys before the site's listeners (the window's capture). |
+| `new Remote({ root, view, use, step?, first? })` | Takes the keys before the site's listeners (the window's capture), and marks a held key's repeats for them. |
 | `menu()`, `back()` | What the app calls. `menu()` is always true. `back()` is true in the card, else `step()`'s answer when it is `true`. |
 | `padBack()` | A gamepad's B: as `back()`, else back a page when there is one (a page can't leave the app). |
 | `walk()`, `toCard()`, `inCard`, `onMode(inCard)` | The focus to the view or into the card, which has it, and a callback as it moves. |
@@ -1072,7 +1081,7 @@ Each site installs it from GitHub at a tag:
 
 ```json
 "dependencies": {
-  "common": "github:AriaMoKr/common#v0.8.4",
+  "common": "github:AriaMoKr/common#v0.8.5",
   "three": "0.186.1"
 }
 ```
@@ -1094,7 +1103,9 @@ the text view's `follow()`: the view stays at the reader's place while the 3D bo
 again, still hold it. v0.8.3 changes only the text view's toolbar on a short screen: the view's own
 smooth scrolls leave it in sight. v0.8.4 changes only `tools/chrome.mjs`: `launchChrome` holds on to
 a Chrome that restarts itself, waiting up to its new `timeout`, and `close()` ends Chrome whichever
-process it is ([`tools/chrome.mjs`](#toolschromemjs)).
+process it is ([`tools/chrome.mjs`](#toolschromemjs)). v0.8.5 changes `firstPad`, which gives the
+gamepad being used when several are listed, and the remote, which marks a held key's repeats, so
+that OK held is one press.
 
 `src/` goes together: `controls.js` imports `./gamepad.js` and `./tv.js` from beside it, so each
 way below copies or serves the whole folder, and a vendored copy works wherever it lands.
@@ -1353,14 +1364,14 @@ concurrency:
 
 jobs:
   pages:
-    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.4
+    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.5
 ```
 
 Breadboard's job adds its build and folder:
 
 ```yaml
   pages:
-    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.4
+    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.5
     with:
       build: npm run build
       path: dist
