@@ -266,9 +266,10 @@ keyboard itself does.
 second. Its WebView passes each repeat to the page as if the key had been pressed again:
 `KeyboardEvent.repeat` stays false, as Chromium leaves Android's repeat count out. The `Remote`
 marks the repeats, so OK held is one press, on the view and in the card, and a site's own listener
-can go by `e.repeat` as in any other browser. It tells them by the key's `keyup`. When that went
-elsewhere (a dialog, another app), the next keydown is a new press once the window has lost the
-focus, or 1.6 s after the last. Keys a script sends are left as they are.
+can go by `e.repeat` as in any other browser. What a site does only at a repeat runs on the TV too
+then, 20 times a second: try it with the key held. The `Remote` tells repeats by the key's `keyup`.
+When that went elsewhere (a dialog, another app), the next keydown is a new press once the window has
+lost the focus, or 1.6 s after the last. Keys a script sends are left as they are.
 
 **Back and the page's history.** The app's back a page is the WebView's, through the page's
 history. So an entry the page pushed is a page to go back through first: BackHistory's book, and
@@ -1064,7 +1065,7 @@ parts, and outside's, which answers at once, both fit. A part being shown waits 
 | `open()`, `close({ keepPlace = true })`, `toggle()`, `isOpen` | As above. `close` in VR still shares the place. |
 | `follow()` | After every turn or jump of the 3D book: the view goes with it, to `placeShown()`. While the pages shown still show the view's own place (`showsPlace`), as after outside's refit, it stays there, but not after a turn of its own (`turn`). |
 | `aim(place)` | Before a jump to a place the view should show (a link, Back, the contents) rather than the 3D page's first; `aim(null)` after. A site that cleans up its places does so here and calls `super`. |
-| `turn(side)`, `scrollStep(dir, repeat?)` | ← and →, from the reader's place, and ↑ and ↓ on a TV (a key held, `repeat`, without a smooth scroll each). |
+| `turn(side)`, `scrollStep(dir)` | ← and →, from the reader's place, and ↑ and ↓ on a TV: a smooth scroll, which each repeat of a key held begins again from where the view is, reading on at a steady pace. With less motion it jumps, at each press, and every 0.4 s while a key is held. |
 | `tocOpen`, `closeToc()`, `layer()`, `cardStart()`, `linkHere()`, `inBar(el)`, `onScreen(el)` | For a TV's remote: the contents open, and closed; the card (the contents when open, else the view); the toolbar's control Menu comes to (the one used last, else the first that can be used); the first link on the screen; whether a control is in the toolbar; and whether an element is on the screen, below the toolbar. |
 | `el`, `$(selector)`, `part` | The view (`article.tv-view`), one of its elements, and the part shown (-1 for none). |
 | `TEXT_VIEW_CSS` | The shell's rules. |
@@ -1081,7 +1082,7 @@ Each site installs it from GitHub at a tag:
 
 ```json
 "dependencies": {
-  "common": "github:AriaMoKr/common#v0.8.5",
+  "common": "github:AriaMoKr/common#v0.8.6",
   "three": "0.186.1"
 }
 ```
@@ -1105,7 +1106,9 @@ smooth scrolls leave it in sight. v0.8.4 changes only `tools/chrome.mjs`: `launc
 a Chrome that restarts itself, waiting up to its new `timeout`, and `close()` ends Chrome whichever
 process it is ([`tools/chrome.mjs`](#toolschromemjs)). v0.8.5 changes `firstPad`, which gives the
 gamepad being used when several are listed, and the remote, which marks a held key's repeats, so
-that OK held is one press.
+that OK held is one press. v0.8.6 changes only the text view's `scrollStep`: ↑ or ↓ held on a TV
+scrolls smoothly again, where the repeats v0.8.5 marks had made it jump, three times as fast; and
+with less motion, where every step is a jump, a key held makes one every 0.4 s, not at each repeat.
 
 `src/` goes together: `controls.js` imports `./gamepad.js` and `./tv.js` from beside it, so each
 way below copies or serves the whole folder, and a vendored copy works wherever it lands.
@@ -1364,14 +1367,14 @@ concurrency:
 
 jobs:
   pages:
-    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.5
+    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.6
 ```
 
 Breadboard's job adds its build and folder:
 
 ```yaml
   pages:
-    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.5
+    uses: AriaMoKr/common/.github/workflows/pages.yml@v0.8.6
     with:
       build: npm run build
       path: dist

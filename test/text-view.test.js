@@ -1059,7 +1059,8 @@ describe('TextView: a TV', () => {
     book.reduced = true;
     key(view.el, 'ArrowDown');
     const step = Math.round((VIEW - BAR) * 0.4);
-    assert.deepEqual(view.el.scrolled, [{ by: step, behavior: 'smooth' }, { by: -step, behavior: 'auto' }, { by: step, behavior: 'auto' }]);
+    // A repeat as a press, smooth again from where the view is: a jump at each goes by far too fast.
+    assert.deepEqual(view.el.scrolled, [{ by: step, behavior: 'smooth' }, { by: -step, behavior: 'smooth' }, { by: step, behavior: 'auto' }]);
     assert.equal(key(view.$('.tv-close'), 'ArrowDown').defaultPrevented, false, 'on a control: the remote\'s');
   });
 
@@ -1094,13 +1095,39 @@ describe('TextView: a TV', () => {
     assert.equal(view.layer(), view.el);
   });
 
+  it('jumps with less motion: at each press, and every 0.4 s while the key is held', async () => {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e12 });
+    const { view, book } = page({ tv: true });
+    await view.open();
+    book.reduced = true;
+    const jumps = (/** @type {() => void} */ press) => {
+      view.el.scrolled.length = 0;
+      press();
+      return view.el.scrolled.map((s) => Math.sign(s.by));
+    };
+    const wait = (/** @type {number} */ ms) => mock.timers.tick(ms);
+    const hold = (/** @type {string} */ name) => {
+      key(view.el, name);
+      wait(400);
+      for (let t = 400; t <= 2000; t += 50, wait(50)) key(view.el, name, { repeat: true });
+    };
+    assert.deepEqual(jumps(() => hold('ArrowDown')), [1, 1, 1, 1, 1, 1], 'at 0, 0.4, 0.8 … 2 s, not at each of the 33 repeats');
+    assert.deepEqual(jumps(() => key(view.el, 'ArrowUp')), [-1], 'the other way at once');
+    wait(150);
+    assert.deepEqual(jumps(() => { for (let i = 0; i < 5; i++, wait(150)) key(view.el, 'ArrowDown'); }), [1, 1, 1, 1, 1], 'pressed again and again, as fast as anyone does');
+    assert.ok(view.el.scrolled.every((s) => s.behavior === 'auto'));
+    book.reduced = false;
+    assert.equal(jumps(() => hold('ArrowDown')).length, 34, 'with motion, each repeat scrolls on smoothly');
+  });
+
   it('turns and scrolls for a remote that leaves the focus on the 3D view, by the site\'s step (outside\'s)', async () => {
     const { view, book } = page({ step: (h) => Math.max(40, h * 0.75) });
     await view.open();
     view.el.scrolled.length = 0;
     view.scrollStep(1);
-    view.scrollStep(-1, true);
-    assert.deepEqual(view.el.scrolled, [{ by: 405, behavior: 'smooth' }, { by: -405, behavior: 'auto' }]);
+    view.scrollStep(-1);
+    assert.deepEqual(view.el.scrolled, [{ by: 405, behavior: 'smooth' }, { by: -405, behavior: 'smooth' }]);
     await settle();
     view.calls.length = 0;
     await view.turn(1);

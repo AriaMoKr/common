@@ -100,6 +100,11 @@ const STATIC = `
     <nav class="tv-parts" aria-label="At the end"><button type="button" class="tv-prev" aria-label="Previous part">←<span class="tv-wide"> Previous part</span></button><button type="button" class="tv-next" aria-label="Next part"><span class="tv-wide">Next part </span>→</button></nav>
   </div>`;
 
+/** Steps asked for closer together than this, in ms, are a key held: its repeats come every 33 to 50. */
+const HELD_MS = 120;
+/** With less motion, how long a key held stays at each jump, in ms: under three a second. */
+const JUMP_MS = 400;
+
 /** Whether a key's target is a field, whose keys are its own. @param {EventTarget | null} t */
 const isField = (t) => !!t && /^(INPUT|SELECT|TEXTAREA)$/.test(/** @type {Element} */ (t).tagName); // a key in the view comes from one of its elements
 
@@ -196,6 +201,10 @@ export class TextView {
     this._quiet = 0;
     /** @private The view's own turns under way (turn): it goes to the new pages' first place. */
     this._turning = 0;
+    /** @private The last step asked for and the last jump, with less motion (_jumpDue). */
+    this._asked = { dir: 0, at: -Infinity };
+    /** @private */
+    this._jumpedAt = -Infinity;
     /** @private Where the view was scrolled to, when last seen (_headroom). @type {number | null} */
     this._lastY = null;
     /** @private The toolbar's control focused last (cardStart). @type {HTMLElement | null} */
@@ -315,7 +324,7 @@ export class TextView {
       } else if (this.tv && e.target === this.el && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         // A TV's remote while reading: the text scrolls (the WebView would move the focus instead).
         e.preventDefault();
-        this.scrollStep(e.key === 'ArrowDown' ? 1 : -1, e.repeat);
+        this.scrollStep(e.key === 'ArrowDown' ? 1 : -1);
       }
     });
   }
@@ -337,14 +346,31 @@ export class TextView {
 
   /**
    * Reads on (dir 1) or back (-1) by a step (the step option) of what shows below the toolbar: a TV
-   * remote's ↑ ↓, held (repeat) without a smooth scroll each.
+   * remote's ↑ ↓. Held, each repeat begins the smooth scroll again from where the view is, which
+   * reads on at a pace to follow; a jump at each would go by at several screens a second. With less
+   * motion, where each step is a jump, a key held makes one every JUMP_MS.
    * @param {number} dir
-   * @param {boolean} [repeat]
    */
-  scrollStep(dir, repeat = false) {
+  scrollStep(dir) {
     if (!this._open) return;
+    const jump = this.reduced();
+    if (jump && !this._jumpDue(dir)) return;
     const top = dir * this.step(this.el.clientHeight - this._barH());
-    this.el.scrollBy({ top, behavior: repeat || this.reduced() ? 'auto' : 'smooth' });
+    this.el.scrollBy({ top, behavior: jump ? 'auto' : 'smooth' });
+  }
+
+  /**
+   * Whether a jump is due: a press's always is, a held key's once the view has stayed a while. Told by
+   * the time between the steps, as outside's come through its controls, which don't say.
+   * @private
+   * @param {number} dir
+   */
+  _jumpDue(dir) {
+    const at = Date.now(), held = dir === this._asked.dir && at - this._asked.at < HELD_MS;
+    this._asked = { dir, at };
+    if (held && at - this._jumpedAt < JUMP_MS) return false;
+    this._jumpedAt = at;
+    return true;
   }
 
   /** The text size, one step, the view staying at its place. @private @param {number} step */

@@ -71,6 +71,10 @@ export class TextView<P = unknown> {
     private _quiet;
     /** @private The view's own turns under way (turn): it goes to the new pages' first place. */
     private _turning;
+    /** @private The last step asked for and the last jump, with less motion (_jumpDue). */
+    private _asked;
+    /** @private */
+    private _jumpedAt;
     /** @private Where the view was scrolled to, when last seen (_headroom). @type {number | null} */
     private _lastY;
     /** @private The toolbar's control focused last (cardStart). @type {HTMLElement | null} */
@@ -113,11 +117,19 @@ export class TextView<P = unknown> {
     turn(side: number): Promise<void>;
     /**
      * Reads on (dir 1) or back (-1) by a step (the step option) of what shows below the toolbar: a TV
-     * remote's ↑ ↓, held (repeat) without a smooth scroll each.
+     * remote's ↑ ↓. Held, each repeat begins the smooth scroll again from where the view is, which
+     * reads on at a pace to follow; a jump at each would go by at several screens a second. With less
+     * motion, where each step is a jump, a key held makes one every JUMP_MS.
      * @param {number} dir
-     * @param {boolean} [repeat]
      */
-    scrollStep(dir: number, repeat?: boolean): void;
+    scrollStep(dir: number): void;
+    /**
+     * Whether a jump is due: a press's always is, a held key's once the view has stayed a while. Told by
+     * the time between the steps, as outside's come through its controls, which don't say.
+     * @private
+     * @param {number} dir
+     */
+    private _jumpDue;
     /** The text size, one step, the view staying at its place. @private @param {number} step */
     private _size;
     /** A theme: the colours change, the text and its place do not. @private @param {string} name */

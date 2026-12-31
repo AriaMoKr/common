@@ -388,7 +388,7 @@ void reader.toggle();
 reader.follow();
 reader.aim({ c: 0, b: 5, f: 'note-3' });
 void reader.turn(1);
-reader.scrollStep(1, true);
+reader.scrollStep(1);
 const reading2: boolean = reader.isOpen && reader.tocOpen;
 reader.closeToc();
 const card: HTMLElement = reader.layer();
